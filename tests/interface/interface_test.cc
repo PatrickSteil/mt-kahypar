@@ -167,6 +167,10 @@ namespace mt_kahypar {
     mt_kahypar_free_context(context);
   }
 
+  TEST(MtKaHyPar, ReturnsNoContextForAnInvalidPreset) {
+    ASSERT_EQ(nullptr, mt_kahypar_context_from_preset(static_cast<mt_kahypar_preset_type_t>(6)));
+  }
+
   TEST(MtKaHyPar, RejectsNegativeBlockIDs) {
     mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
     mt_kahypar_error_t error{};

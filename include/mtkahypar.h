@@ -59,6 +59,7 @@ MT_KAHYPAR_API mt_kahypar_context_t* mt_kahypar_context_from_file(const char* in
  * Loads a partitioning context of a predefined preset type.
  *
  * See 'mt_kahypar_preset_type_t' for possible presets.
+ * Returns NULL if the preset type is invalid.
  */
 MT_KAHYPAR_API mt_kahypar_context_t* mt_kahypar_context_from_preset(const mt_kahypar_preset_type_t preset);
 

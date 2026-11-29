@@ -154,7 +154,11 @@ mt_kahypar_context_t* mt_kahypar_context_from_file(const char* ini_file_name,
 }
 
 mt_kahypar_context_t* mt_kahypar_context_from_preset(const mt_kahypar_preset_type_t preset) {
-  Context* context = new Context(lib::context_from_preset(to_preset_type(preset)));
+  const PresetType preset_type = to_preset_type(preset);
+  if ( preset_type == PresetType::UNDEFINED ) {
+    return nullptr;
+  }
+  Context* context = new Context(lib::context_from_preset(preset_type));
   return reinterpret_cast<mt_kahypar_context_t*>(context);
 }
 
