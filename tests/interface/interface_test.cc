@@ -242,6 +242,58 @@ namespace mt_kahypar {
     #endif
   }
 
+  // n-level partitioning modifies the hypergraph, which must be reset before it is partitioned again
+  TEST(MtKaHyPar, PartitionsTheSameHypergraphRepeatedlyWithHighestQualityPreset) {
+    #ifdef KAHYPAR_ENABLE_HIGHEST_QUALITY_FEATURES
+    mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
+    for ( const bool is_graph : { false, true } ) {
+      #ifndef KAHYPAR_ENABLE_GRAPH_PARTITIONING_FEATURES
+      if ( is_graph ) continue;
+      #endif
+      mt_kahypar_error_t error{};
+      mt_kahypar_context_t* context = mt_kahypar_context_from_preset(HIGHEST_QUALITY);
+      auto load = [&] {
+        return mt_kahypar_read_hypergraph_from_file(
+          is_graph ? TEST_FILE("test_instances/delaunay_n15.graph") : TEST_FILE("test_instances/ibm01.hgr"),
+          context, is_graph ? METIS : HMETIS, &error);
+      };
+      mt_kahypar_hypergraph_t hypergraph = load();
+      mt_kahypar_hypergraph_t unmodified_hypergraph = load();
+
+      // ! Computes the objective of the partition on a hypergraph that was never partitioned
+      auto recompute_km1 = [&](mt_kahypar_partitioned_hypergraph_t partitioned_hg, const mt_kahypar_partition_id_t k) {
+        std::vector<mt_kahypar_partition_id_t> partition(mt_kahypar_num_hypernodes(hypergraph));
+        mt_kahypar_get_partition(partitioned_hg, partition.data());
+        mt_kahypar_partitioned_hypergraph_t copy = mt_kahypar_create_partitioned_hypergraph(
+          unmodified_hypergraph, context, k, partition.data(), &error);
+        const mt_kahypar_hyperedge_weight_t km1 = mt_kahypar_km1(copy);
+        mt_kahypar_free_partitioned_hypergraph(copy);
+        return km1;
+      };
+
+      std::vector<mt_kahypar_partitioned_hypergraph_t> results;
+      const std::vector<mt_kahypar_partition_id_t> num_blocks = { 4, 4, 2, 8 };
+      for ( const mt_kahypar_partition_id_t k : num_blocks ) {
+        mt_kahypar_set_partitioning_parameters(context, k, 0.03, KM1);
+        mt_kahypar_partitioned_hypergraph_t partitioned_hg = mt_kahypar_partition(hypergraph, context, &error);
+        ASSERT_NE(nullptr, partitioned_hg.partitioned_hg) << error.msg;
+        ASSERT_LE(mt_kahypar_imbalance(partitioned_hg, context), 0.03);
+        ASSERT_EQ(recompute_km1(partitioned_hg, k), mt_kahypar_km1(partitioned_hg));
+        results.push_back(partitioned_hg);
+      }
+      // the earlier results must still be correct
+      for ( size_t i = 0; i < results.size(); ++i ) {
+        ASSERT_EQ(recompute_km1(results[i], num_blocks[i]), mt_kahypar_km1(results[i])) << i;
+        mt_kahypar_free_partitioned_hypergraph(results[i]);
+      }
+
+      mt_kahypar_free_hypergraph(hypergraph);
+      mt_kahypar_free_hypergraph(unmodified_hypergraph);
+      mt_kahypar_free_context(context);
+    }
+    #endif
+  }
+
   TEST(MtKaHyPar, ReadHypergraphFile) {
     mt_kahypar_error_t error;
     mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);

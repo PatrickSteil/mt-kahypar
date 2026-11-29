@@ -340,6 +340,10 @@ namespace mt_kahypar {
     }
     #endif
 
+    // n-level partitioning modifies the internal data structures of the hypergraph. If the same
+    // hypergraph was partitioned before, they must be reset (no-op for static hypergraphs).
+    hypergraph.reset();
+
     // ################## PREPROCESSING ##################
     utils::Timer& timer = utils::Utilities::instance().getTimer(context.utility_id);
     timer.start_timer("preprocessing", "Preprocessing");
