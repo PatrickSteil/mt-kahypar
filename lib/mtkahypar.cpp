@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <cstring>
 #include <optional>
 #include <string>
@@ -165,21 +166,36 @@ mt_kahypar_status_t mt_kahypar_set_context_parameter(mt_kahypar_context_t* conte
     std::string msg = std::string("Invalid parameter value \"") + value + "\", expected: " + expected;
     *error = to_error(mt_kahypar_status_t::INVALID_PARAMETER, msg.c_str());
   };
-  auto parse_number = [&](auto& context_parameter, const char* expected) {
+  auto parse_number = [&](auto& context_parameter, auto&& convert, auto&& is_valid, const char* expected) {
     try {
-      context_parameter = std::stod(value);
-      return mt_kahypar_status_t::SUCCESS;
-    } catch (const std::exception&) {
-      report_conversion_error(expected);
-      return mt_kahypar_status_t::INVALID_PARAMETER;
-    }
+      size_t num_parsed_chars = 0;
+      const auto result = convert(std::string(value), &num_parsed_chars);
+      if ( num_parsed_chars == std::string(value).size() && is_valid(result) ) {
+        context_parameter = result;
+        return mt_kahypar_status_t::SUCCESS;
+      }
+    } catch (const std::exception&) { /* reported below */ }
+    report_conversion_error(expected);
+    return mt_kahypar_status_t::INVALID_PARAMETER;
+  };
+  auto parse_integer = [&](auto& context_parameter, const long long min_value, const char* expected) {
+    using T = std::decay_t<decltype(context_parameter)>;
+    return parse_number(context_parameter,
+      [](const std::string& s, size_t* pos) { return std::stoll(s, pos); },
+      [&](const long long result) {
+        return result >= min_value &&
+          static_cast<unsigned long long>(result) <= static_cast<unsigned long long>(std::numeric_limits<T>::max());
+      }, expected);
   };
 
   Context& c = *reinterpret_cast<Context*>(context);
   switch(type) {
-    case NUM_BLOCKS: return parse_number(c.partition.k, "positive integer");
-    case EPSILON: return parse_number(c.partition.epsilon, "floating point number");
-    case NUM_VCYCLES: return parse_number(c.partition.num_vcycles, "positive integer");
+    case NUM_BLOCKS: return parse_integer(c.partition.k, 1, "positive integer");
+    case EPSILON: return parse_number(c.partition.epsilon,
+      [](const std::string& s, size_t* pos) { return std::stod(s, pos); },
+      [](const double result) { return std::isfinite(result) && result >= 0; },
+      "non-negative floating point number");
+    case NUM_VCYCLES: return parse_integer(c.partition.num_vcycles, 0, "non-negative integer");
     case OBJECTIVE: {
       std::string objective(value);
       if ( objective == "km1" ) {

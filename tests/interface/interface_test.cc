@@ -143,6 +143,30 @@ namespace mt_kahypar {
     mt_kahypar_free_context(context);
   }
 
+  TEST(MtKaHyPar, RejectsInvalidNumericContextParameters) {
+    mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
+    mt_kahypar_set_partitioning_parameters(context, 8, 0.05, KM1);
+    const std::vector<std::pair<mt_kahypar_context_parameter_type_t, const char*>> invalid_values = {
+      { NUM_BLOCKS, "5abc" }, { NUM_BLOCKS, "2.5" }, { NUM_BLOCKS, "-2" }, { NUM_BLOCKS, "0" },
+      { NUM_BLOCKS, "1e12" }, { NUM_BLOCKS, "99999999999" }, { EPSILON, "0.03x" }, { EPSILON, "-0.1" },
+      { EPSILON, "nan" }, { EPSILON, "inf" }, { NUM_VCYCLES, "-1" }, { NUM_VCYCLES, "1.5" } };
+    for ( const auto& [type, value] : invalid_values ) {
+      mt_kahypar_error_t error{};
+      EXPECT_EQ(INVALID_PARAMETER, mt_kahypar_set_context_parameter(context, type, value, &error)) << value;
+      mt_kahypar_free_error_content(&error);
+    }
+    // invalid values must not modify the context
+    const Context& c = *reinterpret_cast<Context*>(context);
+    EXPECT_EQ(8, c.partition.k);
+    EXPECT_EQ(0.05, c.partition.epsilon);
+    EXPECT_EQ(0, c.partition.num_vcycles);
+
+    mt_kahypar_error_t error{};
+    EXPECT_EQ(0, mt_kahypar_set_context_parameter(context, EPSILON, "0", &error));
+    EXPECT_EQ(0, mt_kahypar_set_context_parameter(context, EPSILON, "1e-2", &error));
+    mt_kahypar_free_context(context);
+  }
+
   TEST(MtKaHyPar, RejectsNegativeBlockIDs) {
     mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
     mt_kahypar_error_t error{};
