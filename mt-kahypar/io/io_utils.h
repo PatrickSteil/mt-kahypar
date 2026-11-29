@@ -29,6 +29,7 @@
 #pragma once
 
 #include <fcntl.h>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -56,6 +57,7 @@ struct FileHandle {
   HANDLE hMem;
   char* mapped_file;
   size_t length;
+  bool is_copy;  // true if mapped_file points to a heap copy of the file instead of a mapping
 
   void closeHandle() {
     CloseHandle(hFile);
@@ -125,6 +127,20 @@ inline FileHandle mmap_file(const std::string& filename) {
     if ( handle.mapped_file == NULL ) {
       throw SystemException("Failed to map file to main memory:" + filename);
     }
+
+    // The parser also reads the byte after the end of the file and expects it to be zero. Windows
+    // fills the remainder of the last page with zeros. If the file size is a multiple of the page
+    // size, there is no remainder, so we parse a zero terminated copy of the file instead.
+    SYSTEM_INFO system_info;
+    GetSystemInfo(&system_info);
+    handle.is_copy = handle.length % system_info.dwPageSize == 0;
+    if ( handle.is_copy ) {
+      char* copy = new char[handle.length + 1];
+      std::memcpy(copy, handle.mapped_file, handle.length);
+      copy[handle.length] = '\0';
+      UnmapViewOfFile(handle.mapped_file);
+      handle.mapped_file = copy;
+    }
   #else
     handle.fd = open(filename.c_str(), O_RDONLY);
     if ( handle.fd < 0 ) {
@@ -152,7 +168,11 @@ inline FileHandle mmap_file(const std::string& filename) {
 
 inline void munmap_file(FileHandle& handle) {
   #ifdef _WIN32
-  UnmapViewOfFile(handle.mapped_file);
+  if ( handle.is_copy ) {
+    delete[] handle.mapped_file;
+  } else {
+    UnmapViewOfFile(handle.mapped_file);
+  }
   #else
   munmap(handle.mapped_file, handle.length + 1);
   #endif
