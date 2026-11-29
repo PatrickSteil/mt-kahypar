@@ -38,6 +38,7 @@
 #include "mt-kahypar/macros.h"
 #include "mt-kahypar/partition/context.h"
 #include "mt-kahypar/io/hypergraph_io.h"
+#include "lib_generic_impls.h"
 
 using ::testing::Test;
 
@@ -139,6 +140,29 @@ namespace mt_kahypar {
     ASSERT_EQ(3, c.partition.num_vcycles);
     ASSERT_TRUE(c.partition.enable_logging);
 
+    mt_kahypar_free_context(context);
+  }
+
+  TEST(MtKaHyPar, RejectsNegativeBlockIDs) {
+    mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
+    mt_kahypar_error_t error{};
+    mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
+    mt_kahypar_set_partitioning_parameters(context, 2, 0.03, KM1);
+    const size_t indices[] = { 0, 2 };
+    const mt_kahypar_hypernode_id_t pins[] = { 0, 1 };
+    mt_kahypar_hypergraph_t hypergraph = mt_kahypar_create_hypergraph(context, 2, 1, indices, pins, nullptr, nullptr, &error);
+    const mt_kahypar_partition_id_t partition[] = { 0, 1 };
+    mt_kahypar_partitioned_hypergraph_t partitioned_hg =
+      mt_kahypar_create_partitioned_hypergraph(hypergraph, context, 2, partition, &error);
+
+    // these functions are used by the Python interface
+    EXPECT_THROW(lib::block_weight<true>(partitioned_hg, -1), InvalidInputException);
+    EXPECT_THROW(lib::num_pins_in_block<true>(partitioned_hg, 0, -1), InvalidInputException);
+    EXPECT_THROW(lib::block_weight<true>(partitioned_hg, 2), InvalidInputException);
+    EXPECT_EQ(1, lib::block_weight<true>(partitioned_hg, 1));
+
+    mt_kahypar_free_partitioned_hypergraph(partitioned_hg);
+    mt_kahypar_free_hypergraph(hypergraph);
     mt_kahypar_free_context(context);
   }
 
