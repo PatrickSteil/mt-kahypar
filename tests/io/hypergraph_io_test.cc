@@ -553,6 +553,44 @@ TEST(AFileMapping, IsReleasedIfParsingFails) {
 }
 #endif
 
+TEST(AMetisReader, RejectsAsymmetricGraphs) {
+  const std::vector<std::string> contents = {
+    "3 2\n2 3\n1\n2\n",             // edge {1,3} is only listed for node 1, but {2,3} only for node 3
+    "2 1\n2\n\n",                    // the backward edge is missing
+    "3 1\n2\n1\n1\n" };             // additional backward edge
+  for ( const std::string& content : contents ) {
+    const std::string path = writeTemporaryFile("mtkahypar_asymmetric.graph", content);
+    ASSERT_THROW(readInputFile<ds::StaticHypergraph>(path, FileFormat::Metis, true, true, true),
+                 InvalidInputException) << content;
+    std::filesystem::remove(path);
+  }
+}
+
+TEST(AMetisReader, WarnsAboutDifferentWeightsAndUsesTheWeightOfTheSmallerEndpoint) {
+  for ( const bool is_symmetric : { true, false } ) {
+    const std::string path = writeTemporaryFile("mtkahypar_asymmetric_weights.graph",
+      is_symmetric ? "2 1 1\n2 5\n1 5\n" : "2 1 1\n2 5\n1 6\n");
+    ::testing::internal::CaptureStdout();
+    ::testing::internal::CaptureStderr();
+    ds::StaticHypergraph hypergraph =
+      readInputFile<ds::StaticHypergraph>(path, FileFormat::Metis, true, true, true);
+    const std::string output = ::testing::internal::GetCapturedStdout() + ::testing::internal::GetCapturedStderr();
+    ASSERT_EQ(5, hypergraph.edgeWeight(0));
+    ASSERT_EQ(is_symmetric, output.find("different weights") == std::string::npos) << output;
+    std::filesystem::remove(path);
+  }
+}
+
+TEST(AMetisReader, ReadsSymmetricGraphsWithUnsortedNeighborsAndDuplicatedEdges) {
+  const std::string path = writeTemporaryFile("mtkahypar_symmetric.graph",
+    "3 3 1\n3 7 2 5 2 4\n1 4 1 5\n1 7\n");
+  ds::StaticHypergraph hypergraph =
+    readInputFile<ds::StaticHypergraph>(path, FileFormat::Metis, true, true, true);
+  ASSERT_EQ(3, hypergraph.initialNumNodes());
+  ASSERT_EQ(3, hypergraph.initialNumEdges());
+  std::filesystem::remove(path);
+}
+
 TEST(APartitionFileReader, ReadsAFileWithTrailingWhitespace) {
   const std::string path = writeTemporaryFile("mtkahypar_partition_whitespace", "0\n1\n1 \n\n");
   std::vector<PartitionID> partition;

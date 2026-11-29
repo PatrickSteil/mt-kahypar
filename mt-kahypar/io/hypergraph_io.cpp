@@ -43,6 +43,7 @@
 #include "mt-kahypar/utils/timer.h"
 #include "mt-kahypar/utils/deduplicate.h"
 #include "mt-kahypar/utils/exception.h"
+#include "mt-kahypar/utils/hash.h"
 
 namespace mt_kahypar::io {
 
@@ -311,6 +312,24 @@ namespace mt_kahypar::io {
     const HyperedgeID edge_start_id;
   };
 
+  // ! Sums of edge hashes for one direction of the edges. The sums do not depend on the order of the edges.
+  struct EdgeHashSums {
+    void add(const HypernodeID smaller_id, const HypernodeID larger_id, const HyperedgeWeight weight) {
+      using hashing::integer::hash64_2;
+      const uint64_t edge_hash = hash64_2(hash64_2(smaller_id) + larger_id);
+      endpoints += edge_hash;
+      endpoints_and_weights += hash64_2(edge_hash + static_cast<uint64_t>(weight));
+    }
+
+    void addAtomically(const EdgeHashSums& other) {
+      std::atomic_ref(endpoints).fetch_add(other.endpoints, std::memory_order::relaxed);
+      std::atomic_ref(endpoints_and_weights).fetch_add(other.endpoints_and_weights, std::memory_order::relaxed);
+    }
+
+    uint64_t endpoints = 0;
+    uint64_t endpoints_and_weights = 0;
+  };
+
   template<typename EdgeT>
   void readVertices(char* mapped_file,
                     size_t& pos,
@@ -345,6 +364,11 @@ namespace mt_kahypar::io {
       }
     });
 
+    // Each edge must be listed for both endpoints. Instead of storing the backward
+    // edges, we compare the sums of the edge hashes of both directions.
+    EdgeHashSums forward_hashes;
+    EdgeHashSums backward_hashes;
+
     // Process all ranges in parallel, build edge vector and assign weights
     tbb::parallel_for(UL(0), line_ranges.size(), [&](const size_t i) {
       vec<EdgeT>& my_edges = local_edges[i];
@@ -356,6 +380,8 @@ namespace mt_kahypar::io {
       const size_t current_end = range.end;
       HypernodeID current_vertex_id = range.line_start_index;
       const HypernodeID last_vertex_id = current_vertex_id + range.num_lines;
+      EdgeHashSums local_forward_hashes;
+      EdgeHashSums local_backward_hashes;
 
       while ( current_vertex_id < last_vertex_id ) {
         // Skip Comments
@@ -378,22 +404,30 @@ namespace mt_kahypar::io {
             parsing_exception(current_line, "invalid node ID: " + STR(target) + " (larger than number of nodes)");
           }
 
-          // process forward edges, ignore backward edges
+          HyperedgeWeight weight = 1;
+          if ( has_edge_weights ) {
+            weight = read_number<HyperedgeWeight>(mapped_file, current_pos, current_line, current_end, "edge weight");
+          }
+
+          // process forward edges, backward edges are only used to check that the graph is symmetric
           if ( current_vertex_id < (target - 1) ) {
             // note: the edge type can be either std::pair<HypernodeID, HypernodeID> or vec<HypernodeID>,
             // the initializer list {u, v} is a valid constructor call for both
             my_edges.push_back({current_vertex_id, target - 1});
+            local_forward_hashes.add(current_vertex_id, target - 1, weight);
 
             if ( has_edge_weights ) {
-              my_edges_weight.push_back(read_number<HyperedgeWeight>(mapped_file, current_pos, current_line, current_end, "edge weight"));
+              my_edges_weight.push_back(weight);
             }
-          } else if ( has_edge_weights ) {
-            read_number<HyperedgeWeight>(mapped_file, current_pos, current_line, current_end, "edge weight");
+          } else if ( current_vertex_id > (target - 1) ) {  // note: self loops are ignored
+            local_backward_hashes.add(target - 1, current_vertex_id, weight);
           }
         }
         do_line_ending(mapped_file, current_pos, current_line);
         ++current_vertex_id;
       }
+      forward_hashes.addAtomically(local_forward_hashes);
+      backward_hashes.addAtomically(local_backward_hashes);
     });
 
     // finally, we copy the local edge lists to the global list
@@ -401,6 +435,14 @@ namespace mt_kahypar::io {
     if (actual_num_edges != num_edges) {
       parsing_exception("number of edges in header (=" + STR(num_edges) +
                         ") does not match actual number of (forward) edges in file (=" + STR(actual_num_edges) + ")");
+    }
+    if (forward_hashes.endpoints != backward_hashes.endpoints) {
+      parsing_exception("graph is not symmetric; each edge must be listed for both of its endpoints");
+    }
+    if (forward_hashes.endpoints_and_weights != backward_hashes.endpoints_and_weights) {
+      // note: not an error, since files with this defect have been accepted in the past
+      WARNING("The graph file lists different weights for the two directions of some edges. "
+              "The weights listed for the endpoint with the smaller ID are used.");
     }
     if ( has_edge_weights ) {
       copy_to_global_list(local_edges_weight, edges_weight);
