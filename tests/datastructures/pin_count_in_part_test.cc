@@ -1236,5 +1236,13 @@ TEST_F(SparsePinCountsAsConnectivitySet, IteratesThroughPartitionsAndSimultanous
 
 #endif
 
+// A hypergraph without hyperedges has a maximum hyperedge size of zero
+TEST(APinCountInPartSizeEstimate, IsZeroForAHypergraphWithoutHyperedges) {
+  // volatile: otherwise the compiler evaluates the call at compile time
+  volatile HyperedgeID num_hyperedges = 0;
+  volatile HypernodeID max_edge_size = 0;
+  ASSERT_EQ(0, PinCountInPart::num_elements(num_hyperedges, 2, max_edge_size));
+}
+
 }  // namespace ds
 }  // namespace mt_kahypar
