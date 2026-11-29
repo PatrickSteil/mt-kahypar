@@ -89,10 +89,18 @@ namespace mt_kahypar {
            metrics::quality(*_uncoarseningData.partitioned_hg, _context),
            V(metrics::quality(*_uncoarseningData.compactified_phg, _context)) <<
            V(metrics::quality(*_uncoarseningData.partitioned_hg, _context)));
-    ASSERT(metrics::imbalance(*_uncoarseningData.compactified_phg, _context) ==
-           metrics::imbalance(*_uncoarseningData.partitioned_hg, _context),
-           V(metrics::imbalance(*_uncoarseningData.compactified_phg, _context)) <<
-           V(metrics::imbalance(*_uncoarseningData.partitioned_hg, _context)));
+    // Note: we can not compare the balance metrics, since only the uncompactified hypergraph knows about
+    // removed degree zero nodes, which decide whether a partition with empty blocks is valid.
+    ASSERT([&] {
+      for ( PartitionID block = 0; block < _context.partition.k; ++block ) {
+        if ( _uncoarseningData.compactified_phg->partWeight(block) !=
+             _uncoarseningData.partitioned_hg->partWeight(block) ) {
+          return false;
+        }
+      }
+      return true;
+    }(), "Block weights changed by the projection from the compactified hypergraph");
+    _current_metrics.imbalance = metrics::imbalance(*_uncoarseningData.partitioned_hg, _context);
     _timer.stop_timer("initialize_partition");
 
     // Enable progress bar if logging is enabled

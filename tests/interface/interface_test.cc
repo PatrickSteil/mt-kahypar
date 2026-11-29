@@ -196,6 +196,36 @@ namespace mt_kahypar {
     mt_kahypar_set_seed(0);
   }
 
+  // The n-level code compactifies the coarsest graph. The compactified graph does not know about the
+  // removed isolated nodes, which are used to fill empty blocks at the end.
+  TEST(MtKaHyPar, PartitionsAGraphWithManyIsolatedNodesWithHighestQualityPreset) {
+    mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
+    mt_kahypar_error_t error{};
+    mt_kahypar_context_t* context = mt_kahypar_context_from_preset(HIGHEST_QUALITY);
+    // A path with 401 nodes, followed by 499 isolated nodes
+    std::vector<mt_kahypar_hypernode_id_t> edges;
+    for ( mt_kahypar_hypernode_id_t u = 0; u < 400; ++u ) {
+      edges.push_back(u);
+      edges.push_back(u + 1);
+    }
+
+    for ( const mt_kahypar_partition_id_t k : { 2, 8 } ) {
+      mt_kahypar_set_partitioning_parameters(context, k, 0.03, CUT);
+      mt_kahypar_hypergraph_t graph = mt_kahypar_create_graph(
+        context, 900, 400, edges.data(), nullptr, nullptr, &error);
+      mt_kahypar_partitioned_hypergraph_t partitioned_graph = mt_kahypar_partition(graph, context, &error);
+      ASSERT_NE(nullptr, partitioned_graph.partitioned_hg) << error.msg;
+      ASSERT_LE(mt_kahypar_imbalance(partitioned_graph, context), 0.03);
+      for ( mt_kahypar_partition_id_t block = 0; block < k; ++block ) {
+        ASSERT_GT(mt_kahypar_block_weight(partitioned_graph, block), 0);
+      }
+      mt_kahypar_free_partitioned_hypergraph(partitioned_graph);
+      mt_kahypar_free_hypergraph(graph);
+    }
+
+    mt_kahypar_free_context(context);
+  }
+
   TEST(MtKaHyPar, ConstructUnweightedStaticHypergraph) {
     mt_kahypar_error_t error;
     mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
