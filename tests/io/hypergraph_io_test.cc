@@ -536,7 +536,7 @@ TEST(APartitionFileReader, ReadsAFileWithTrailingWhitespace) {
 }
 
 TEST(APartitionFileReader, RejectsInvalidContent) {
-  for ( const std::string& content : { "0\n1\n1\nabc\n", "0\n1\n1.5\n", "0\n1\n1\n99999999999\n", "0\nx\n1\n" } ) {
+  for ( const std::string content : { "0\n1\n1\nabc\n", "0\n1\n1.5\n", "0\n1\n1\n99999999999\n", "0\nx\n1\n" } ) {
     const std::string path = writeTemporaryFile("mtkahypar_partition_invalid", content);
     std::vector<PartitionID> partition;
     ASSERT_THROW(readPartitionFile(path, 3, partition), InvalidInputException) << content;
