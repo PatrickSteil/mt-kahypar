@@ -127,7 +127,7 @@ inline FileHandle mmap_file(const std::string& filename) {
     }
   #else
     handle.fd = open(filename.c_str(), O_RDONLY);
-    if ( handle.fd < -1 ) {
+    if ( handle.fd < 0 ) {
       throw InvalidInputException("Could not open: " + filename);
     }
     // The parser also reads the byte after the end of the file and expects it to be zero.

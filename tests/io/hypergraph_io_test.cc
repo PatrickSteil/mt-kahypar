@@ -527,6 +527,15 @@ TEST(AFileMapping, IsFollowedByAReadableZeroByteIfFileSizeIsMultipleOfPageSize) 
 }
 #endif
 
+TEST(AFileMapping, ReportsFilesThatCannotBeOpenedAsInvalidInput) {
+  const std::string path = writeTemporaryFile("mtkahypar_unreadable_file", "1 2\n1 2\n");
+  std::filesystem::permissions(path, std::filesystem::perms::none);
+  if ( !std::ifstream(path).good() ) {  // the permissions have no effect for the root user
+    ASSERT_THROW(mmap_file(path), InvalidInputException);
+  }
+  std::filesystem::remove(path);
+}
+
 TEST(APartitionFileReader, ReadsAFileWithTrailingWhitespace) {
   const std::string path = writeTemporaryFile("mtkahypar_partition_whitespace", "0\n1\n1 \n\n");
   std::vector<PartitionID> partition;
