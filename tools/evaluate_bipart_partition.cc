@@ -52,6 +52,7 @@ void readBipartPartitionFile(const std::string& bipart_partition_file,
                              const PartitionID k) {
   ASSERT(!bipart_partition_file.empty(), "No filename for partition file specified");
   std::ifstream file(bipart_partition_file);
+  vec<uint8_t> is_assigned(hypergraph.initialNumNodes(), 0);
   if (file) {
     for ( PartitionID block = 0; block < k; ++block ) {
       std::string line;
@@ -60,9 +61,23 @@ void readBipartPartitionFile(const std::string& bipart_partition_file,
       HypernodeID hn = 0;
       PartitionID bipart_block = 0;
       line_stream >> bipart_block;
-      ASSERT(block == bipart_block - 1);
+      if ( block != bipart_block - 1 ) {
+        ERR("Invalid partition file: line" << (block + 1) << "must start with block ID" << (block + 1));
+      }
       while ( line_stream >> hn ) {
+        if ( hn < 1 || hn > hypergraph.initialNumNodes() || is_assigned[hn - 1] ) {
+          ERR("Invalid partition file: node" << hn << "does not exist or is assigned more than once");
+        }
+        is_assigned[hn - 1] = 1;
         hypergraph.setOnlyNodePart(hn - 1, block);
+      }
+      if ( !line_stream.eof() ) {
+        ERR("Invalid partition file: invalid entry in line" << (block + 1));
+      }
+    }
+    for ( HypernodeID u = 0; u < hypergraph.initialNumNodes(); ++u ) {
+      if ( !is_assigned[u] ) {
+        ERR("Invalid partition file: node" << (u + 1) << "is not assigned to a block");
       }
     }
     hypergraph.initializePartition();

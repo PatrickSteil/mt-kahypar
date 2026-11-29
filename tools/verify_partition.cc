@@ -31,6 +31,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include "tools/checked_partition_file.h"
 #include "mt-kahypar/macros.h"
 #include "mt-kahypar/datastructures/static_hypergraph.h"
 #include "mt-kahypar/datastructures/partitioned_hypergraph.h"
@@ -47,23 +48,13 @@ using namespace mt_kahypar;
 using Hypergraph = ds::StaticHypergraph;
 using PartitionedHypergraph = ds::PartitionedHypergraph<Hypergraph, ds::ConnectivityInfo>;
 
-bool readPartitionFile(const std::string& partition_file, PartitionedHypergraph& hypergraph) {
-  bool success = true;
-  std::vector<PartitionID> partition;
-  mt_kahypar::io::readPartitionFile(partition_file, hypergraph.initialNumNodes(), partition);
+void readPartitionFile(const std::string& partition_file, PartitionedHypergraph& hypergraph) {
+  const std::vector<PartitionID> partition = readCheckedPartitionFile(
+    partition_file, hypergraph.initialNumNodes(), hypergraph.k());
   for ( const HypernodeID& hn : hypergraph.nodes() ) {
-    if ( partition[hn] == kInvalidPartition ) {
-      LOG << RED << "[ERROR]" << END << "Hypernode" << hn << "is not assigned to a block";
-      success = false;
-    } else if ( partition[hn] >= hypergraph.k() ) {
-      LOG << RED << "[ERROR]" << END << "Hypernode" << hn << "is assigned to block"
-          << ( partition[hn] + 1 ) << ", but there are only" << hypergraph.k() << "blocks";
-      success = false;
-    }
     hypergraph.setOnlyNodePart(hn, partition[hn]);
   }
   hypergraph.initializePartition();
-  return success;
 }
 
 int main(int argc, char* argv[]) {
@@ -125,7 +116,8 @@ int main(int argc, char* argv[]) {
   context.setupPartWeights(hg.totalWeight());
 
   // Read Partition File
-  bool success = readPartitionFile(context.partition.graph_partition_filename, phg);
+  readPartitionFile(context.partition.graph_partition_filename, phg);
+  bool success = true;
 
   for ( PartitionID i = 0; i < context.partition.k; ++i ) {
     if ( phg.partWeight(i) == 0 ) {

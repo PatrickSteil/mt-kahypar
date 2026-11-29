@@ -30,6 +30,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include "tools/checked_partition_file.h"
 #include "mt-kahypar/macros.h"
 #include "mt-kahypar/definitions.h"
 #include "mt-kahypar/partition/context.h"
@@ -113,8 +114,8 @@ int main(int argc, char* argv[]) {
   context.setupPartWeights(hg.totalWeight());
 
   // Read Partition
-  std::vector<PartitionID> partition;
-  io::readPartitionFile(context.partition.graph_partition_filename, hg.initialNumNodes(), partition);
+  const std::vector<PartitionID> partition = readCheckedPartitionFile(
+    context.partition.graph_partition_filename, hg.initialNumNodes(), context.partition.k);
   PartitionedHypergraph partitioned_hg(context.partition.k, hg, parallel_tag_t { });
   partitioned_hg.doParallelForAllNodes([&](const HypernodeID& hn) {
     partitioned_hg.setOnlyNodePart(hn, partition[hn]);

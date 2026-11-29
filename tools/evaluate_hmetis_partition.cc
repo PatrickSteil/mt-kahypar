@@ -31,6 +31,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include "tools/checked_partition_file.h"
 #include "mt-kahypar/macros.h"
 #include "mt-kahypar/datastructures/static_hypergraph.h"
 #include "mt-kahypar/datastructures/partitioned_hypergraph.h"
@@ -48,23 +49,12 @@ using Hypergraph = ds::StaticHypergraph;
 using PartitionedHypergraph = ds::PartitionedHypergraph<Hypergraph, ds::ConnectivityInfo>;
 
 void readPartitionFile(const std::string& partition_file, PartitionedHypergraph& hypergraph) {
-  ASSERT(!partition_file.empty(), "No filename for partition file specified");
-  std::ifstream file(partition_file);
-  if (file) {
-    PartitionID part_id;
-    HypernodeID node = 0;
-    while (file >> part_id) {
-      hypergraph.setOnlyNodePart(node, part_id);
-      node++;
-    }
-    if (node != hypergraph.initialNumNodes()) {
-      std::cerr << "Number of nodes doesnt match partition file size" << std::endl;
-    }
-    hypergraph.initializePartition();
-    file.close();
-  } else {
-    std::cerr << "Error: File not found: " << std::endl;
+  const std::vector<PartitionID> partition = readCheckedPartitionFile(
+    partition_file, hypergraph.initialNumNodes(), hypergraph.k());
+  for ( const HypernodeID& hn : hypergraph.nodes() ) {
+    hypergraph.setOnlyNodePart(hn, partition[hn]);
   }
+  hypergraph.initializePartition();
 }
 
 int main(int argc, char* argv[]) {
