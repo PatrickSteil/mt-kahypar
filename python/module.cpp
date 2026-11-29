@@ -146,6 +146,14 @@ namespace {
 }
 
 
+// ! The target graphs used for mapping are local copies. Thus, the partition must not keep a pointer to them.
+void reset_target_graph(mt_kahypar_partitioned_hypergraph_t partitioned_hg) {
+  lib::switch_phg<int, true>(partitioned_hg, [](auto& phg) {
+    phg.setTargetGraph(nullptr);
+    return 0;
+  });
+}
+
 PYBIND11_MODULE(mtkahypar, m) {
   using StaticGraphFactory = typename ds::StaticGraph::Factory;
 
@@ -587,7 +595,9 @@ corresponding node or -1 if the node is not fixed.
       [&](mt_kahypar_hypergraph_t hypergraph, mt_kahypar_py_target_graph_t graph, const Context& context) {
         ensure_initialized();
         TargetGraph target_graph(target_graph_cast(graph).copy());
-        return lib::map(hypergraph, target_graph, context);
+        mt_kahypar_partitioned_hypergraph_t result = lib::map(hypergraph, target_graph, context);
+        reset_target_graph(result);
+        return result;
       },
       R"pbdoc(
   Maps a (hyper)graph onto a target graph with the parameters given in the partitioning context.
@@ -731,13 +741,16 @@ Construct a partitioned hypergraph from this hypergraph.
     .def("steiner_tree",
       [&](mt_kahypar_partitioned_hypergraph_t p, mt_kahypar_py_target_graph_t graph) {
         ensure_initialized();
-        return lib::switch_phg<PartitionID, true>(p, [&](auto& phg) {
+        return lib::switch_phg<HyperedgeWeight, true>(p, [&](auto& phg) {
           TargetGraph target_graph(target_graph_cast(graph).copy());
           target_graph.precomputeDistances(4);
           phg.setTargetGraph(&target_graph);
-          return metrics::quality(phg, Objective::steiner_tree);
+          const HyperedgeWeight result = metrics::quality(phg, Objective::steiner_tree);
+          // the partition must not keep a pointer to the local target graph
+          phg.setTargetGraph(nullptr);
+          return result;
         });
-      }, "Computes the sum-of-external-degree metric of the partition", py::arg("target_graph"))
+      }, "Computes the steiner tree metric of the partition onto the target graph", py::arg("target_graph"))
     .def("is_compatible",
       [&](mt_kahypar_partitioned_hypergraph_t phg, PresetType preset) {
         return lib::is_compatible(phg, to_preset_c_type(preset));
@@ -769,6 +782,7 @@ Construct a partitioned hypergraph from this hypergraph.
         ensure_initialized();
         TargetGraph target_graph(target_graph_cast(graph).copy());
         lib::improve_mapping(phg, target_graph, context, num_vcycles);
+        reset_target_graph(phg);
       }, "Improves a mapping onto a graph using the iterated multilevel cycle technique (V-cycles)",
       py::arg("target_graph"), py::arg("context"), py::arg("num_vcycles"))
     .def("connectivity_set",
