@@ -20,7 +20,7 @@ if(KAHYPAR_ENABLE_QUALITY_FEATURES)
 endif()
 
 if(KAHYPAR_ENABLE_DETERMINISTIC_FEATURES)
-    target_sources(mtkahypar_tests PRIVATE deterministic_jet_refiner_test.cc deterministic_rebalancer_test.cc)
+    target_sources(mtkahypar_tests PRIVATE deterministic_jet_refiner_test.cc deterministic_label_propagation_test.cc deterministic_rebalancer_test.cc)
 endif()
 
 if(NOT KAHYPAR_DISABLE_HWLOC)
