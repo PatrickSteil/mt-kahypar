@@ -80,41 +80,31 @@ int main(int argc, char* argv[]) {
     out_stream << (hyperedges_weight.empty() ? "0" : "1") << std::endl;
   }
 
-  // insert backward edges
-  hyperedges.reserve(2 * num_edges);
+  // Build the adjacency lists. Each edge is contained in the lists of both endpoints.
+  vec<vec<std::pair<HypernodeID, HyperedgeWeight>>> neighbors(num_nodes);
   for (size_t he = 0; he < num_edges; ++he) {
     const auto& pins = hyperedges[he];
     ALWAYS_ASSERT(pins.size() == 2, "Input hypergraph is not a graph!");
-    hyperedges.push_back({pins[1], pins[0]});
+    const HyperedgeWeight weight = hyperedges_weight.empty() ? 1 : hyperedges_weight[he];
+    neighbors[pins[0]].emplace_back(pins[1], weight);
+    neighbors[pins[1]].emplace_back(pins[0], weight);
   }
 
-  std::sort(hyperedges.begin(), hyperedges.end(),
-            [](const auto& l, const auto& r) { return l[0] < r[0] || (l[0] == r[0] && l[1] < r[1]); });
-
-  // Write edges
-  size_t i = 0;
-  bool at_start_of_line = true;
-  for (size_t he = 0; he < hyperedges.size();) {
-    const auto& pins = hyperedges[he];
-    if (!hypernodes_weight.empty() && at_start_of_line) {
-      out_stream << hypernodes_weight[i] << " ";
+  // Write one line for each node, also if it has no neighbors
+  for (HypernodeID u = 0; u < num_nodes; ++u) {
+    if (!hypernodes_weight.empty()) {
+      out_stream << hypernodes_weight[u] << " ";
     }
-    if (pins[0] == i) {
-      out_stream << (pins[1] + 1) << " ";
+    std::sort(neighbors[u].begin(), neighbors[u].end());
+    for (const auto& [v, weight] : neighbors[u]) {
+      out_stream << (v + 1) << " ";
       if (!hyperedges_weight.empty()) {
-        out_stream << hyperedges_weight[he] << " ";
+        out_stream << weight << " ";
       }
-      ++he;
-      at_start_of_line = false;
-    } else {
-      out_stream << std::endl;
-      ++i;
-      ALWAYS_ASSERT(i < num_nodes);
-      at_start_of_line = true;
     }
+    out_stream << std::endl;
   }
 
-  out_stream << std::endl;
   out_stream.close();
 
   return 0;
