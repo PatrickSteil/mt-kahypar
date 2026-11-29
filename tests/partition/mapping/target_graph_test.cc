@@ -289,5 +289,26 @@ TEST_F(ATargetGraph, InsertsIntoCacheConcurrentlyForNonPrecomputedSets) {
   ASSERT_EQ(13, distance({ 0, 4, 6, 13, 15 }));
 }
 
+TEST(ATargetGraphWithMoreThan64Blocks, ComputesDistancesForNonPrecomputedSets) {
+  // Path 0 - 1 - 2 - ... - 69
+  const HypernodeID n = 70;
+  vec<vec<HypernodeID>> edges;
+  for ( HypernodeID u = 0; u + 1 < n; ++u ) {
+    edges.push_back({ u, u + 1 });
+  }
+  TargetGraph target_graph(ds::StaticGraphFactory::construct(n, edges.size(), edges));
+  target_graph.precomputeDistances(2);
+
+  auto distance_of = [&](const vec<PartitionID>& blocks) {
+    ds::Bitset bitset(n);
+    for ( const PartitionID block : blocks ) {
+      bitset.set(block);
+    }
+    return target_graph.distance(bitset);
+  };
+  ASSERT_EQ(2, distance_of({ 0, 1, 2 }));
+  // The blocks 0 and 64 must not be confused with each other
+  ASSERT_EQ(63, distance_of({ 1, 2, 64 }));
+}
 
 }  // namespace mt_kahypar

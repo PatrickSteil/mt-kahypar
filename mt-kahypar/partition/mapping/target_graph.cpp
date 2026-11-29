@@ -64,6 +64,10 @@ HyperedgeWeight TargetGraph::distance(const ds::StaticBitset& connectivity_set) 
     if constexpr ( TRACK_STATS ) ++_stats.precomputed;
     ASSERT(_distances[idx] < kInvalidDistance);
     return _distances[idx];
+  } else if ( _k > 64 ) {
+    // The hash key of the cache uses one bit per block. Thus, we cannot cache
+    // the distances of target graphs with more than 64 blocks.
+    return computeWeightOfMSTOnMetricCompletion(connectivity_set);
   } else {
     const uint64_t hash_key = computeHash(connectivity_set);
     // We have not precomputed the optimal steiner tree for the connectivity set.
