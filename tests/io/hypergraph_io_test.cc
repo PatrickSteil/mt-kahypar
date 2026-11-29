@@ -31,6 +31,7 @@
 #include "gmock/gmock.h"
 
 #include "tests/definitions.h"
+#include "mt-kahypar/io/hypergraph_io.h"
 #include "mt-kahypar/io/io_utils.h"
 #include "mt-kahypar/io/hypergraph_factory.h"
 #include "mt-kahypar/partition/context_enum_classes.h"
@@ -525,6 +526,23 @@ TEST(AFileMapping, IsFollowedByAReadableZeroByteIfFileSizeIsMultipleOfPageSize) 
   std::filesystem::remove(path);
 }
 #endif
+
+TEST(APartitionFileReader, ReadsAFileWithTrailingWhitespace) {
+  const std::string path = writeTemporaryFile("mtkahypar_partition_whitespace", "0\n1\n1 \n\n");
+  std::vector<PartitionID> partition;
+  readPartitionFile(path, 3, partition);
+  ASSERT_EQ((std::vector<PartitionID>{ 0, 1, 1 }), partition);
+  std::filesystem::remove(path);
+}
+
+TEST(APartitionFileReader, RejectsInvalidContent) {
+  for ( const std::string& content : { "0\n1\n1\nabc\n", "0\n1\n1.5\n", "0\n1\n1\n99999999999\n", "0\nx\n1\n" } ) {
+    const std::string path = writeTemporaryFile("mtkahypar_partition_invalid", content);
+    std::vector<PartitionID> partition;
+    ASSERT_THROW(readPartitionFile(path, 3, partition), InvalidInputException) << content;
+    std::filesystem::remove(path);
+  }
+}
 
 }  // namespace io
 }  // namespace mt_kahypar

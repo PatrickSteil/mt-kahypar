@@ -461,7 +461,10 @@ namespace mt_kahypar::io {
       PartitionID* partition = init_func();
       int part;
       HypernodeID hn = 0;
-      while (file >> part) {
+      while ((file >> std::ws).good()) {
+        if (!(file >> part)) {
+          throw InvalidInputException(std::string("Input file contains an invalid entry: ") + filename);
+        }
         if (hn >= num_nodes) {
           throw InvalidInputException(std::string("Input file has more entries than the number of nodes: ") + filename);
         }
