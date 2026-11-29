@@ -26,9 +26,12 @@
 
 #include <fstream>
 
+#include <filesystem>
+
 #include "gmock/gmock.h"
 
 #include "tests/definitions.h"
+#include "mt-kahypar/io/io_utils.h"
 #include "mt-kahypar/io/hypergraph_factory.h"
 #include "mt-kahypar/partition/context_enum_classes.h"
 
@@ -489,6 +492,39 @@ TYPED_TEST(AGraphReader, MetisOneEdgeTooFew) {
 TYPED_TEST(AGraphReader, MetisIdOverflow) {
   this->verifyParsingException(TEST_FILE("instances/graph_id_overflow.graph"), FileFormat::Metis);
 }
+
+namespace {
+
+std::string writeTemporaryFile(const std::string& name, const std::string& content) {
+  const std::string path = (std::filesystem::temp_directory_path() / name).string();
+  std::ofstream(path, std::ios::binary) << content;
+  return path;
+}
+
+}  // namespace
+
+#ifdef MAP_FIXED_NOREPLACE
+// The parser looks at the byte after the end of the file. If the file size is a multiple
+// of the page size, the file mapping itself does not provide this byte.
+TEST(AFileMapping, IsFollowedByAReadableZeroByteIfFileSizeIsMultipleOfPageSize) {
+  const size_t page_size = sysconf(_SC_PAGESIZE);
+  const std::string path = writeTemporaryFile("mtkahypar_page_sized_file", std::string(page_size, '1'));
+  FileHandle handle = mmap_file(path);
+
+  // The page after the file must already be in use by the mapping
+  void* next_page = mmap(handle.mapped_file + page_size, page_size, PROT_NONE,
+    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+  if ( next_page != MAP_FAILED ) {
+    munmap(next_page, page_size);
+    ADD_FAILURE() << "The page after the file is not part of the mapping";
+  } else {
+    ASSERT_EQ('\0', handle.mapped_file[handle.length]);
+  }
+
+  munmap_file(handle);
+  std::filesystem::remove(path);
+}
+#endif
 
 }  // namespace io
 }  // namespace mt_kahypar

@@ -74,7 +74,7 @@ struct FileHandle {
 };
 #endif
 
-size_t file_size(const std::string& filename) {
+inline size_t file_size(const std::string& filename) {
   struct stat stat_buf;
   const int res = stat( filename.c_str(), &stat_buf);
   if (res < 0) {
@@ -83,7 +83,7 @@ size_t file_size(const std::string& filename) {
   return static_cast<size_t>(stat_buf.st_size);
 }
 
-FileHandle mmap_file(const std::string& filename) {
+inline FileHandle mmap_file(const std::string& filename) {
   FileHandle handle;
   handle.length = file_size(filename);
 
@@ -130,8 +130,18 @@ FileHandle mmap_file(const std::string& filename) {
     if ( handle.fd < -1 ) {
       throw InvalidInputException("Could not open: " + filename);
     }
-    handle.mapped_file = (char*) mmap(0, handle.length, PROT_READ, MAP_PRIVATE, handle.fd, 0);
+    // The parser also reads the byte after the end of the file and expects it to be zero.
+    // The file mapping does not provide this byte if the file size is a multiple of the
+    // page size. Thus, we first reserve zeroed memory that is one byte larger than the
+    // file and then map the file to the beginning of it.
+    void* reserved = mmap(0, handle.length + 1, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if ( reserved == MAP_FAILED ) {
+      close(handle.fd);
+      throw SystemException("Error while mapping file to memory");
+    }
+    handle.mapped_file = (char*) mmap(reserved, handle.length, PROT_READ, MAP_PRIVATE | MAP_FIXED, handle.fd, 0);
     if ( handle.mapped_file == MAP_FAILED ) {
+      munmap(reserved, handle.length + 1);
       close(handle.fd);
       throw SystemException("Error while mapping file to memory");
     }
@@ -140,20 +150,20 @@ FileHandle mmap_file(const std::string& filename) {
   return handle;
 }
 
-void munmap_file(FileHandle& handle) {
+inline void munmap_file(FileHandle& handle) {
   #ifdef _WIN32
   UnmapViewOfFile(handle.mapped_file);
   #else
-  munmap(handle.mapped_file, handle.length);
+  munmap(handle.mapped_file, handle.length + 1);
   #endif
   handle.closeHandle();
 }
 
-void parsing_exception(const std::string& msg) {
+inline void parsing_exception(const std::string& msg) {
   throw InvalidInputException("input file: " + msg);
 }
 
-void parsing_exception(size_t line, const std::string& msg) {
+inline void parsing_exception(size_t line, const std::string& msg) {
   throw InvalidInputException("input file (line " + STR(line) + "): " + msg);
 }
 
@@ -254,15 +264,15 @@ struct LineRange {
   const size_t first_line_number_in_file;
 };
 
-size_t num_parallel_ranges() {
+inline size_t num_parallel_ranges() {
   return 2 * tbb::this_task_arena::max_concurrency();
 }
 
-vec<LineRange> split_lines(char* mapped_file,
-                           size_t& pos,
-                           size_t& current_line,
-                           const size_t length,
-                           const size_t expected_num_lines) {
+inline vec<LineRange> split_lines(char* mapped_file,
+                                  size_t& pos,
+                                  size_t& current_line,
+                                  const size_t length,
+                                  const size_t expected_num_lines) {
   const size_t initial_pos = pos;
   vec<std::pair<size_t, size_t>> line_positions;
   line_positions.reserve(expected_num_lines + 1);
