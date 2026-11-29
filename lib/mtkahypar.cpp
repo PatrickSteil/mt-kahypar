@@ -170,6 +170,8 @@ mt_kahypar_status_t mt_kahypar_set_context_parameter(mt_kahypar_context_t* conte
     std::string msg = std::string("Invalid parameter value \"") + value + "\", expected: " + expected;
     *error = to_error(mt_kahypar_status_t::INVALID_PARAMETER, msg.c_str());
   };
+  // Parses the value with the given conversion function. The value is only accepted if
+  // it is consumed completely and satisfies the predicate.
   auto parse_number = [&](auto& context_parameter, auto&& convert, auto&& is_valid, const char* expected) {
     try {
       size_t num_parsed_chars = 0;
@@ -382,14 +384,20 @@ mt_kahypar_target_graph_t* mt_kahypar_create_target_graph(const mt_kahypar_conte
                                                           const mt_kahypar_hyperedge_weight_t* edge_weights,
                                                           mt_kahypar_error_t* error) {
   unused(context);
-  // Transform adjacency array into adjacence list
-  vec<std::pair<mt_kahypar::HypernodeID, mt_kahypar::HypernodeID>> edge_vector(num_edges);
-  tbb::parallel_for<mt_kahypar::HyperedgeID>(0, num_edges, [&](const mt_kahypar::HyperedgeID& he) {
-    edge_vector[he] = std::make_pair(edges[2*he], edges[2*he + 1]);
-  });
-
   TargetGraph* target_graph = nullptr;
   try {
+    // check the input before it is converted to the internal (potentially smaller) data types
+    lib::check_overflow<HypernodeID>(num_vertices, "number of vertices");
+    lib::check_overflow<HyperedgeID>(num_edges, "number of edges");
+
+    // Transform adjacency array into adjacence list
+    vec<std::pair<mt_kahypar::HypernodeID, mt_kahypar::HypernodeID>> edge_vector(num_edges);
+    tbb::parallel_for<mt_kahypar::HyperedgeID>(0, num_edges, [&](const mt_kahypar::HyperedgeID& he) {
+      lib::check_overflow<HypernodeID>(edges[2*he], "endpoint of edge");
+      lib::check_overflow<HypernodeID>(edges[2*he + 1], "endpoint of edge");
+      edge_vector[he] = std::make_pair(edges[2*he], edges[2*he + 1]);
+    });
+
     ds::StaticGraph graph = StaticGraphFactory::construct_from_graph_edges(
       num_vertices, num_edges, edge_vector, edge_weights, nullptr, true);
     target_graph = new TargetGraph(std::move(graph));

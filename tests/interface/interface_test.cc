@@ -171,6 +171,29 @@ namespace mt_kahypar {
     ASSERT_EQ(nullptr, mt_kahypar_context_from_preset(static_cast<mt_kahypar_preset_type_t>(6)));
   }
 
+  TEST(MtKaHyPar, RejectsTargetGraphsThatOverflowTheInputRange) {
+    if constexpr ( sizeof(HypernodeID) < sizeof(mt_kahypar_hypernode_id_t) ) {
+      mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
+      // if truncated to 32 bit, the second endpoint is the (valid) node 1
+      const mt_kahypar_hypernode_id_t edges[] = { 0, (static_cast<mt_kahypar_hypernode_id_t>(1) << 32) + 1 };
+      mt_kahypar_error_t error{};
+      mt_kahypar_target_graph_t* target_graph =
+        mt_kahypar_create_target_graph(context, 2, 1, edges, nullptr, &error);
+      EXPECT_EQ(nullptr, target_graph);
+      EXPECT_EQ(INVALID_INPUT, error.status);
+      mt_kahypar_free_error_content(&error);
+
+      const mt_kahypar_hypernode_id_t valid_edges[] = { 0, 1 };
+      error = mt_kahypar_error_t{};
+      target_graph = mt_kahypar_create_target_graph(
+        context, (static_cast<mt_kahypar_hypernode_id_t>(1) << 32) + 2, 1, valid_edges, nullptr, &error);
+      EXPECT_EQ(nullptr, target_graph);
+      EXPECT_EQ(INVALID_INPUT, error.status);
+      mt_kahypar_free_error_content(&error);
+      mt_kahypar_free_context(context);
+    }
+  }
+
   TEST(MtKaHyPar, RejectsNegativeBlockIDs) {
     mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
     mt_kahypar_error_t error{};
