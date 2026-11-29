@@ -536,6 +536,23 @@ TEST(AFileMapping, ReportsFilesThatCannotBeOpenedAsInvalidInput) {
   std::filesystem::remove(path);
 }
 
+#ifdef __linux__
+TEST(AFileMapping, IsReleasedIfParsingFails) {
+  for ( const bool is_graph : { false, true } ) {
+    const std::string name = "mtkahypar_invalid_input_for_mapping";
+    const std::string path = writeTemporaryFile(name, "1 2\nx y\n\n");
+    ASSERT_THROW(readInputFile<ds::StaticHypergraph>(
+      path, is_graph ? FileFormat::Metis : FileFormat::hMetis, true, true, true), InvalidInputException);
+
+    std::ifstream maps("/proc/self/maps");
+    for ( std::string line; std::getline(maps, line); ) {
+      ASSERT_EQ(std::string::npos, line.find(name)) << line;
+    }
+    std::filesystem::remove(path);
+  }
+}
+#endif
+
 TEST(APartitionFileReader, ReadsAFileWithTrailingWhitespace) {
   const std::string path = writeTemporaryFile("mtkahypar_partition_whitespace", "0\n1\n1 \n\n");
   std::vector<PartitionID> partition;
