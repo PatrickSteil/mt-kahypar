@@ -217,6 +217,31 @@ namespace mt_kahypar {
     mt_kahypar_free_context(context);
   }
 
+  TEST(MtKaHyPar, MapsAHypergraphIfAllHyperedgesAreConsideredAsLarge) {
+    #ifdef KAHYPAR_ENABLE_STEINER_TREE_METRIC
+    mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
+    for ( const double fraction : { 1.0, 2.0 } ) {
+      mt_kahypar_error_t error{};
+      mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
+      mt_kahypar_set_partitioning_parameters(context, 4, 0.03, KM1);
+      reinterpret_cast<Context*>(context)->mapping.largest_he_fraction = fraction;
+      mt_kahypar_hypergraph_t hypergraph =
+        mt_kahypar_read_hypergraph_from_file(TEST_FILE("test_instances/ibm01.hgr"), context, HMETIS, &error);
+      const mt_kahypar_hypernode_id_t edges[] = { 0, 1, 1, 2, 2, 3 };
+      mt_kahypar_target_graph_t* target_graph = mt_kahypar_create_target_graph(context, 4, 3, edges, nullptr, &error);
+
+      mt_kahypar_partitioned_hypergraph_t partitioned_hg = mt_kahypar_map(hypergraph, target_graph, context, &error);
+      ASSERT_NE(nullptr, partitioned_hg.partitioned_hg) << error.msg;
+      ASSERT_LE(mt_kahypar_imbalance(partitioned_hg, context), 0.03);
+
+      mt_kahypar_free_partitioned_hypergraph(partitioned_hg);
+      mt_kahypar_free_target_graph(target_graph);
+      mt_kahypar_free_hypergraph(hypergraph);
+      mt_kahypar_free_context(context);
+    }
+    #endif
+  }
+
   TEST(MtKaHyPar, ReadHypergraphFile) {
     mt_kahypar_error_t error;
     mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);

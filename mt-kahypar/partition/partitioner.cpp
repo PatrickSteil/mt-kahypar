@@ -75,7 +75,7 @@ namespace mt_kahypar {
           "most " + STR(max_k) + "nodes!");
       }
 
-      if ( context.mapping.largest_he_fraction > 0.0 ) {
+      if ( context.mapping.largest_he_fraction > 0.0 && hypergraph.initialNumEdges() > 0 ) {
         // Determine a threshold of what we consider a large hyperedge in
         // the steiner tree gain cache
         vec<HypernodeID> he_sizes(hypergraph.initialNumEdges(), 0);
@@ -87,7 +87,10 @@ namespace mt_kahypar {
           [&](const HypernodeID& lhs, const HypernodeID& rhs) {
             return lhs > rhs;
           });
-        const size_t percentile = context.mapping.largest_he_fraction * hypergraph.initialNumEdges();
+        // note: clamped, since a fraction of one (or more) would otherwise access he_sizes out of bounds
+        const size_t percentile = std::min(
+          static_cast<size_t>(context.mapping.largest_he_fraction * hypergraph.initialNumEdges()),
+          static_cast<size_t>(hypergraph.initialNumEdges()) - 1);
         // Compute the percentage of pins covered by the largest hyperedges
         const double covered_pins_percentage =
           static_cast<double>(tbb::parallel_reduce(
