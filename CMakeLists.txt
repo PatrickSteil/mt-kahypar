@@ -558,6 +558,21 @@ if(NOT KAHYPAR_DISABLE_HWLOC)
     message(FATAL_ERROR "Hwloc library not found. Install hwloc on your system.")
   endif()
   target_link_libraries(MtKaHyPar-Include INTERFACE HWLOC::hwloc)
+
+  # Not available in old hwloc versions. Since this is an enum value, it can not be
+  # detected with the preprocessor or with check_cxx_symbol_exists.
+  include(CheckCXXSourceCompiles)
+  include(CMakePushCheckState)
+  cmake_push_check_state()
+  set(CMAKE_REQUIRED_LIBRARIES HWLOC::hwloc)
+  check_cxx_source_compiles("
+    #include <hwloc.h>
+    int main() { return HWLOC_TOPOLOGY_FLAG_RESTRICT_TO_CPUBINDING == 0; }
+  " KAHYPAR_HWLOC_HAS_RESTRICT_TO_CPUBINDING)
+  cmake_pop_check_state()
+  if(KAHYPAR_HWLOC_HAS_RESTRICT_TO_CPUBINDING)
+    target_compile_definitions(MtKaHyPar-Include INTERFACE KAHYPAR_HWLOC_HAS_RESTRICT_TO_CPUBINDING)
+  endif()
 endif()
 
 
