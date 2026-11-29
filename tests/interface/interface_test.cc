@@ -226,6 +226,40 @@ namespace mt_kahypar {
     mt_kahypar_free_context(context);
   }
 
+  TEST(MtKaHyPar, PartitionsAHypergraphWithZeroWeightNodesWithFlowRefinement) {
+    mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
+    mt_kahypar_error_t error{};
+    // Ring-like hypergraph with 500 nodes, where every third node has weight zero
+    const mt_kahypar_hypernode_id_t num_nodes = 500;
+    const mt_kahypar_hyperedge_id_t num_edges = 1000;
+    std::vector<size_t> indices;
+    std::vector<mt_kahypar_hypernode_id_t> pins;
+    std::vector<mt_kahypar_hypernode_weight_t> node_weights;
+    for ( mt_kahypar_hyperedge_id_t he = 0; he < num_edges; ++he ) {
+      indices.push_back(pins.size());
+      pins.push_back(he % num_nodes);
+      pins.push_back((he + 1) % num_nodes);
+      pins.push_back((7 * he + 3) % num_nodes == he % num_nodes ? (he + 2) % num_nodes : (7 * he + 3) % num_nodes);
+    }
+    indices.push_back(pins.size());
+    for ( mt_kahypar_hypernode_id_t hn = 0; hn < num_nodes; ++hn ) {
+      node_weights.push_back(hn % 3 == 0 ? 0 : 1);
+    }
+
+    for ( const mt_kahypar_preset_type_t preset : { QUALITY, DETERMINISTIC_QUALITY } ) {
+      mt_kahypar_context_t* context = mt_kahypar_context_from_preset(preset);
+      mt_kahypar_set_partitioning_parameters(context, 4, 0.03, KM1);
+      mt_kahypar_hypergraph_t hypergraph = mt_kahypar_create_hypergraph(
+        context, num_nodes, num_edges, indices.data(), pins.data(), nullptr, node_weights.data(), &error);
+      mt_kahypar_partitioned_hypergraph_t partitioned_hg = mt_kahypar_partition(hypergraph, context, &error);
+      ASSERT_NE(nullptr, partitioned_hg.partitioned_hg) << error.msg;
+      ASSERT_LE(mt_kahypar_imbalance(partitioned_hg, context), 0.03);
+      mt_kahypar_free_partitioned_hypergraph(partitioned_hg);
+      mt_kahypar_free_hypergraph(hypergraph);
+      mt_kahypar_free_context(context);
+    }
+  }
+
   TEST(MtKaHyPar, ConstructUnweightedStaticHypergraph) {
     mt_kahypar_error_t error;
     mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
