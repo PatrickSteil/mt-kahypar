@@ -267,12 +267,19 @@ namespace mt_kahypar {
 
     // append to active nodes so they are included for gain cache updates and rollback
     _active_nodes.reserve(_active_nodes.size() + rebalance_moves.size());
+    // A node must be contained at most once in the moved nodes. Otherwise, the rollback moves it twice
+    // in parallel. Note that a node that LP moved and then reverted is still marked as moved.
+    _is_in_moved_set.reset();
+    forEachMovedNode([&](size_t j) {
+      _is_in_moved_set.set(_active_nodes[j], true);
+    });
     for (const Move& m: rebalance_moves) {
       ASSERT(m.isValid());
       bool old_part_unintialized = _might_be_uninitialized && !_old_part_is_initialized[m.node];
-      if (old_part_unintialized || m.from == _old_part[m.node]) {
+      if (!_is_in_moved_set[m.node] && (old_part_unintialized || m.from == _old_part[m.node])) {
         ASSERT(!_next_active[m.node]);
         _next_active.set(m.node, true);
+        _is_in_moved_set.set(m.node, true);
         size_t i = _active_nodes.size();
         _active_nodes.push_back(m.node);
         _active_node_was_moved[i] = uint8_t(true);

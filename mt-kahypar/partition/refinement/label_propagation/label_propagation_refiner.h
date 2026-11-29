@@ -73,6 +73,7 @@ class LabelPropagationRefiner final : public IRefiner {
     _old_part(_context.refinement.label_propagation.unconstrained || context.refinement.global.lp_unconstrained ? num_hypernodes : 0, kInvalidPartition),
     _old_part_is_initialized(_context.refinement.label_propagation.unconstrained || context.refinement.global.lp_unconstrained ? num_hypernodes : 0),
     _next_active(num_hypernodes),
+    _is_in_moved_set(_context.refinement.label_propagation.unconstrained || context.refinement.global.lp_unconstrained ? num_hypernodes : 0),
     _visited_he(Hypergraph::is_graph ? 0 : num_hyperedges),
     _rebalancer(rb) { }
 
@@ -208,6 +209,8 @@ class LabelPropagationRefiner final : public IRefiner {
   parallel::scalable_vector<PartitionID> _old_part;
   ds::ThreadSafeFastResetFlagArray<> _old_part_is_initialized;
   ds::ThreadSafeFastResetFlagArray<> _next_active;
+  // ! Used during rebalancing to mark the nodes that are already contained in _active_nodes as moved
+  ds::ThreadSafeFastResetFlagArray<> _is_in_moved_set;
   ds::ThreadSafeFastResetFlagArray<> _visited_he;
   IRebalancer& _rebalancer;
 };

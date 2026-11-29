@@ -170,6 +170,32 @@ namespace mt_kahypar {
     mt_kahypar_free_hypergraph(graph);
   }
 
+  // On this tiny instance, label propagation frequently reverts a move of a node that is afterwards moved
+  // by the rebalancer. The rollback must then not move the node twice at the same time. The race is not
+  // deterministic, thus we partition many times (assertions have to be enabled to reliably detect it).
+  TEST(MtKaHyPar, RepeatedlyPartitionsATinyHypergraphWithMoreThreadsThanNodes) {
+    mt_kahypar_initialize(std::thread::hardware_concurrency(), false);
+    mt_kahypar_error_t error{};
+    mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
+    mt_kahypar_set_partitioning_parameters(context, 3, 0.03, KM1);
+    const size_t hyperedge_indices[] = { 0, 3 };
+    const mt_kahypar_hypernode_id_t pins[] = { 0, 1, 2 };
+    mt_kahypar_hypergraph_t hypergraph = mt_kahypar_create_hypergraph(
+      context, 3, 1, hyperedge_indices, pins, nullptr, nullptr, &error);
+
+    for ( size_t seed = 1; seed <= 1000; ++seed ) {
+      mt_kahypar_set_seed(seed);
+      mt_kahypar_partitioned_hypergraph_t partitioned_hg = mt_kahypar_partition(hypergraph, context, &error);
+      ASSERT_NE(nullptr, partitioned_hg.partitioned_hg);
+      ASSERT_EQ(2, mt_kahypar_km1(partitioned_hg)) << "seed=" << seed;
+      mt_kahypar_free_partitioned_hypergraph(partitioned_hg);
+    }
+
+    mt_kahypar_free_hypergraph(hypergraph);
+    mt_kahypar_free_context(context);
+    mt_kahypar_set_seed(0);
+  }
+
   TEST(MtKaHyPar, ConstructUnweightedStaticHypergraph) {
     mt_kahypar_error_t error;
     mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
